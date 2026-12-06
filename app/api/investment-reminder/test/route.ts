@@ -3,7 +3,6 @@ import { sendWesternStarEmail } from "@/lib/western-star-email";
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 const TEST_RECIPIENT = "celestinedavid92@gmail.com";
-const TARGET_LAGOS_MINUTE = "2026-12-06 20:41";
 async function sendTestEmail() {
   const result = await sendWesternStarEmail({
     to: TEST_RECIPIENT,
@@ -17,17 +16,9 @@ function authorized(request: Request) {
   const cronSecret = process.env.CRON_SECRET;
   return !!cronSecret && request.headers.get("authorization") === "Bearer " + cronSecret;
 }
-// One-time production test at 20:41 Africa/Lagos on Dec 6, 2026.
+// Vercel invokes this scheduled endpoint; keep the test recipient fixed.
 export async function GET(request: Request) {
   if (!authorized(request)) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  const now = new Date();
-  const currentMinute = new Intl.DateTimeFormat("en-CA", {
-    timeZone: "Africa/Lagos", year: "numeric", month: "2-digit", day: "2-digit",
-    hour: "2-digit", minute: "2-digit", hourCycle: "h23",
-  }).format(now).replace(",", "").replace("T", " ");
-  if (currentMinute !== TARGET_LAGOS_MINUTE) {
-    return NextResponse.json({ sent: false, reason: "Outside the one-time test window.", currentMinute });
-  }
   try { return await sendTestEmail(); }
   catch (error) { return NextResponse.json({ error: error instanceof Error ? error.message : "Test email failed." }, { status: 503 }); }
 }
