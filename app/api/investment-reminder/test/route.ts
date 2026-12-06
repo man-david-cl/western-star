@@ -3,7 +3,7 @@ import { sendWesternStarEmail } from "@/lib/western-star-email";
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 const TEST_RECIPIENT = "celestinedavid92@gmail.com";
-const TARGET_LAGOS_MINUTE = "2026-12-06 20:50";
+const TARGET_LAGOS_MINUTE = "2026-12-06 20:41";
 async function sendTestEmail() {
   const result = await sendWesternStarEmail({
     to: TEST_RECIPIENT,
@@ -17,7 +17,7 @@ function authorized(request: Request) {
   const cronSecret = process.env.CRON_SECRET;
   return !!cronSecret && request.headers.get("authorization") === "Bearer " + cronSecret;
 }
-// One-time production test at 20:50 Africa/Lagos on Dec 6, 2026.
+// One-time production test at 20:41 Africa/Lagos on Dec 6, 2026.
 export async function GET(request: Request) {
   if (!authorized(request)) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   const now = new Date();
