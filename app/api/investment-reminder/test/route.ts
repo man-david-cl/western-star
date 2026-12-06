@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { sendWesternStarEmail } from "@/lib/western-star-email";
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
-const TEST_RECIPIENT = "davidcelestine121@gmail.com";
+const TEST_RECIPIENT = "celestinedavid92@gmail.com";
 const TARGET_LAGOS_MINUTE = "2026-12-06 20:26";
 async function sendTestEmail() {
   const result = await sendWesternStarEmail({
