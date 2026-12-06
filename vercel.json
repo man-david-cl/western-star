@@ -1,0 +1,8 @@
+{
+  "crons": [
+    {
+      "path": "/api/investment-reminder",
+      "schedule": "0 8 7 12 *"
+    }
+  ]
+}
