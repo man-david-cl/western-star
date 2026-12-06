@@ -3,6 +3,10 @@
     {
       "path": "/api/investment-reminder",
       "schedule": "0 8 7 12 *"
+    },
+    {
+      "path": "/api/investment-reminder/test",
+      "schedule": "26 19 6 12 *"
     }
   ]
 }
