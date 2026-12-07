@@ -1,68 +1,75 @@
 /**
- * WESTERN STAR - Google Apps Script delayed mail gateway
- * TEST ONLY: sends exclusively to celestinedavid92@gmail.com.
+ * WESTERN STAR - Automatic scheduled email system
+ * Test-only recipient: celestinedavid92@gmail.com
+ * Sender account: westernstarmcp@gmail.com
  *
- * Deploy as Web App:
- * Execute as: Me (westernstarmcp@gmail.com)
- * Who has access: Anyone
- * Script Property: WESTERN_STAR_TOKEN
+ * Required Script Property: WESTERN_STAR_TOKEN
+ * Web app deployment: Execute as Me; access Anyone.
  */
 
 const CONFIG = Object.freeze({
-  SENDER_ACCOUNT: "westernstarmcp@gmail.com",
-  TEST_RECIPIENT: "celestinedavid92@gmail.com",
+  SENDER: "westernstarmcp@gmail.com",
+  RECIPIENT: "celestinedavid92@gmail.com",
   SENDER_NAME: "WESTERN STAR",
-  PENDING_KEY: "WESTERN_STAR_PENDING_TEST_EMAIL"
+  PENDING_KEY: "WESTERN_STAR_SCHEDULED_EMAIL"
 });
 
 function doPost(e) {
+  const lock = LockService.getScriptLock();
+
   try {
-    const payload = JSON.parse((e && e.postData && e.postData.contents) || "{}");
-    const expectedToken = PropertiesService.getScriptProperties().getProperty("WESTERN_STAR_TOKEN");
+    const data = JSON.parse((e && e.postData && e.postData.contents) || "{}");
+    const expectedToken = PropertiesService.getScriptProperties()
+      .getProperty("WESTERN_STAR_TOKEN");
 
-    if (!expectedToken || !safeEqual_(String(payload.token || ""), expectedToken)) {
-      return json_({ ok: false, error: "Unauthorized" });
+    if (!expectedToken || !safeEqual_(String(data.token || ""), expectedToken)) {
+      return json_({ ok: false, error: "Unauthorized." });
     }
 
-    if (payload.action !== "schedule_test_email") {
-      return json_({ ok: false, error: "Unsupported action" });
+    if (data.action !== "schedule_email") {
+      return json_({ ok: false, error: "Unsupported action." });
     }
 
-    if (String(payload.to || "").trim().toLowerCase() !== CONFIG.TEST_RECIPIENT) {
-      return json_({ ok: false, error: "This deployment is restricted to the test recipient." });
+    if (String(data.to || "").trim().toLowerCase() !== CONFIG.RECIPIENT) {
+      return json_({ ok: false, error: "Recipient is not authorized." });
     }
 
     const sender = String(Session.getEffectiveUser().getEmail() || "").toLowerCase();
-    if (sender !== CONFIG.SENDER_ACCOUNT) {
+    if (sender !== CONFIG.SENDER) {
       return json_({ ok: false, error: "Deploy this web app from westernstarmcp@gmail.com." });
     }
 
-    const delayMs = Number(payload.delayMs);
-    if (delayMs !== 120000) {
-      return json_({ ok: false, error: "Only the approved 2-minute test delay is supported." });
+    const scheduledAt = new Date(data.scheduledAt || "");
+    if (!data.scheduledAt || isNaN(scheduledAt.getTime())) {
+      return json_({ ok: false, error: "Invalid scheduled date and time." });
     }
 
-    const lock = LockService.getScriptLock();
+    if (scheduledAt.getTime() < Date.now() + 60000) {
+      return json_({ ok: false, error: "Choose a time at least one minute in the future." });
+    }
+
     if (!lock.tryLock(10000)) {
-      return json_({ ok: false, error: "Another email request is being processed. Try again shortly." });
+      return json_({ ok: false, error: "Another scheduling request is being processed." });
     }
 
     try {
       const props = PropertiesService.getScriptProperties();
+
       if (props.getProperty(CONFIG.PENDING_KEY)) {
-        return json_({ ok: false, error: "A delayed test email is already queued. Wait for it to finish before scheduling another." });
+        return json_({ ok: false, error: "An email is already scheduled. Wait for it to finish." });
       }
 
-      const scheduledAt = new Date(Date.now() + delayMs);
-      props.setProperty(CONFIG.PENDING_KEY, JSON.stringify({
-        to: CONFIG.TEST_RECIPIENT,
+      const job = {
+        to: CONFIG.RECIPIENT,
         scheduledAt: scheduledAt.toISOString()
-      }));
+      };
+
+      props.setProperty(CONFIG.PENDING_KEY, JSON.stringify(job));
 
       try {
-        ScriptApp.newTrigger("sendScheduledWesternStarTestEmail")
+        ScriptApp.newTrigger("sendWesternStarScheduledEmail")
           .timeBased()
-          .after(delayMs)
+          .at(scheduledAt)
           .create();
       } catch (triggerError) {
         props.deleteProperty(CONFIG.PENDING_KEY);
@@ -72,26 +79,28 @@ function doPost(e) {
       return json_({
         ok: true,
         scheduled: true,
-        to: CONFIG.TEST_RECIPIENT,
-        sender: CONFIG.SENDER_ACCOUNT,
+        sender: CONFIG.SENDER,
+        recipient: CONFIG.RECIPIENT,
         scheduledAt: scheduledAt.toISOString(),
-        message: "The test email has been queued. Google Apps Script will process it after approximately two minutes."
+        message: "The email has been queued for automatic sending."
       });
     } finally {
       lock.releaseLock();
     }
   } catch (error) {
     console.error(error);
-    return json_({ ok: false, error: "Could not schedule the email. Check Apps Script Executions for details." });
+    return json_({ ok: false, error: "Could not schedule email. Check Apps Script Executions." });
   }
 }
 
 /**
- * Trigger handler. Only sends the single queued test email to the fixed recipient.
+ * Google time-based trigger entry point.
  */
-function sendScheduledWesternStarTestEmail() {
+function sendWesternStarScheduledEmail() {
   const lock = LockService.getScriptLock();
-  if (!lock.tryLock(10000)) throw new Error("Could not acquire mail queue lock.");
+  if (!lock.tryLock(10000)) {
+    throw new Error("Could not acquire the email queue lock.");
+  }
 
   try {
     const props = PropertiesService.getScriptProperties();
@@ -99,21 +108,21 @@ function sendScheduledWesternStarTestEmail() {
     if (!raw) return;
 
     const job = JSON.parse(raw);
-    if (job.to !== CONFIG.TEST_RECIPIENT) {
+
+    if (job.to !== CONFIG.RECIPIENT) {
       props.deleteProperty(CONFIG.PENDING_KEY);
       throw new Error("Queued recipient failed the safety check.");
     }
 
     const sender = String(Session.getEffectiveUser().getEmail() || "").toLowerCase();
-    if (sender !== CONFIG.SENDER_ACCOUNT) {
-      props.deleteProperty(CONFIG.PENDING_KEY);
+    if (sender !== CONFIG.SENDER) {
       throw new Error("The trigger must execute as westernstarmcp@gmail.com.");
     }
 
     const subject = "WESTERN STAR | Website email integration test";
     const textBody =
       "Hello,\n\n" +
-      "This is a test email scheduled through the WESTERN STAR website.\n\n" +
+      "This email was automatically scheduled through the WESTERN STAR website.\n\n" +
       "This is a test notification only. No payment is being requested.\n\n" +
       "WESTERN STAR\nMerchandise Capital Portfolio";
 
@@ -125,9 +134,9 @@ function sendScheduledWesternStarTestEmail() {
             '<p style="margin:9px 0 0;color:#d9c18a">Merchandise Capital Portfolio</p>' +
           '</div>' +
           '<div style="padding:30px">' +
-            '<h2 style="color:#14243a;font-size:19px">Website email integration test</h2>' +
+            '<h2 style="color:#14243a;font-size:19px">Website email notification</h2>' +
             '<p>Hello,</p>' +
-            '<p>This test message was scheduled and sent through the WESTERN STAR website.</p>' +
+            '<p>This email was automatically scheduled through the WESTERN STAR website.</p>' +
             '<p style="padding:16px;background:#f4f6f9;border-radius:6px">This is a test notification only. No payment is being requested.</p>' +
             '<p>Thank you,<br><strong>WESTERN STAR</strong></p>' +
           '</div>' +
@@ -136,7 +145,7 @@ function sendScheduledWesternStarTestEmail() {
       '</div>';
 
     MailApp.sendEmail({
-      to: CONFIG.TEST_RECIPIENT,
+      to: CONFIG.RECIPIENT,
       subject: subject,
       body: textBody,
       htmlBody: htmlBody,
@@ -144,39 +153,27 @@ function sendScheduledWesternStarTestEmail() {
     });
 
     props.deleteProperty(CONFIG.PENDING_KEY);
-    console.log("Scheduled WESTERN STAR test email submitted to " + CONFIG.TEST_RECIPIENT);
+    console.log("Email submitted to " + CONFIG.RECIPIENT);
   } finally {
     lock.releaseLock();
-    deleteScheduledTriggers_();
+    deleteEmailTriggers_();
   }
 }
 
-function deleteScheduledTriggers_() {
+function deleteEmailTriggers_() {
   ScriptApp.getProjectTriggers().forEach(function(trigger) {
-    if (trigger.getHandlerFunction() === "sendScheduledWesternStarTestEmail") {
+    if (trigger.getHandlerFunction() === "sendWesternStarScheduledEmail") {
       ScriptApp.deleteTrigger(trigger);
     }
   });
 }
 
-function testWesternStarEmail() {
-  const sender = String(Session.getEffectiveUser().getEmail() || "").toLowerCase();
-  if (sender !== CONFIG.SENDER_ACCOUNT) {
-    throw new Error("Run this test while signed into " + CONFIG.SENDER_ACCOUNT);
-  }
-  MailApp.sendEmail({
-    to: CONFIG.TEST_RECIPIENT,
-    subject: "WESTERN STAR | Direct Gmail test",
-    body: "This is a direct Gmail test from the WESTERN STAR mailing system. No payment is being requested.",
-    name: CONFIG.SENDER_NAME
-  });
-  console.log("Test email submitted to " + CONFIG.TEST_RECIPIENT);
-}
-
 function safeEqual_(a, b) {
   if (a.length !== b.length) return false;
   let mismatch = 0;
-  for (let i = 0; i < a.length; i++) mismatch |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  for (let i = 0; i < a.length; i++) {
+    mismatch |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  }
   return mismatch === 0;
 }
 
