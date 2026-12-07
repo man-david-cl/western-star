@@ -1,3 +1,4 @@
+import { timingSafeEqual } from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
 
 export const runtime = "nodejs";
@@ -41,7 +42,9 @@ export async function POST(request: NextRequest) {
     ? authorization.slice(7)
     : "";
 
-  if (suppliedSecret.length !== callerSecret.length || suppliedSecret !== callerSecret) {
+  const suppliedBuffer = Buffer.from(suppliedSecret);
+  const expectedBuffer = Buffer.from(callerSecret);
+  if (suppliedBuffer.length !== expectedBuffer.length || !timingSafeEqual(suppliedBuffer, expectedBuffer)) {
     return NextResponse.json({ ok: false, error: "Unauthorized." }, { status: 401 });
   }
 
